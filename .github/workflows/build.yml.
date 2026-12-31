@@ -1,0 +1,51 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Prepare web files
+        run: |
+          mkdir -p build/www build/assets
+          if [ -f ghosn-app.zip ]; then
+            unzip -o ghosn-app.zip -d build/www
+          else
+            cp *.html *.css *.js *.json *.png *.webp build/www/
+          fi
+          test -f build/www/index.html || { echo "index.html not found"; ls -R; exit 1; }
+          cp build/www/icon-512.png build/assets/logo.png
+          cd build
+          echo '{"name":"ghosn","version":"1.0.0","private":true}' > package.json
+          echo '{"appId":"com.ghosn.app","appName":"غُصن","webDir":"www"}' > capacitor.config.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create Android project
+        working-directory: build
+        run: |
+          npm install @capacitor/core@8 @capacitor/android@8
+          npm install -D @capacitor/cli@8 @capacitor/assets@3
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#0F1A17' --iconBackgroundColorDark '#0F1A17' --splashBackgroundColor '#0F1A17' --splashBackgroundColorDark '#0F1A17'
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: build/android
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Ghosn-APK
+          path: build/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
